@@ -331,6 +331,10 @@
     .place-filters .filter-row.region button { border-radius: 8px; }
     .place-filters .filter-row.region button.on { background: var(--lapis); border-color: var(--lapis); color: #fff; }
     .place-filters .filter-row.cat button { border-radius: 999px; font-size: 13px; }
+    /* 종류 줄은 줄바꿈 없이 한 줄, 넘치면 옆으로 밀어서 보기 (12/2) */
+    .place-filters .filter-row.cat { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .place-filters .filter-row.cat::-webkit-scrollbar { display: none; }
+    .place-filters .filter-row.cat button { flex: 0 0 auto; white-space: nowrap; }
     .place-filters .filter-row.cat button.on { background: var(--moss); border-color: var(--moss); color: #fff; }
     /* 일차 줄(맨 위): 테라코타. 맛집·볼거리 탭과 지도 탭 같이 씀 */
     /* 지도·맛집 탭 필터 버튼은 전부 작게 (11/26 밤): 글씨 12px, 테두리 1.5px, 높이 약 28px */
@@ -708,7 +712,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1202.2317';
+    var APP_VERSION = '1202.2326';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -1111,7 +1115,8 @@
             (g === placeRegion ? 'on' : '') + '">' + esc(g) + ' ' + (rCounts[g] || 0) + '</button>';
         }).join('') + '</div>' +
         '<div class="filter-row cat">' + PLACE_FILTERS.filter(function (f) {
-          return f.key === '전체' || hasCat[f.key];   // 시트에 장소가 하나도 없는 분류는 버튼을 안 보여준다
+          // 시트에 장소가 없거나, 지금 고른 일차·동네에서 0곳인 분류는 버튼을 안 보여준다(선택 중인 건 남김) → 종류 줄이 한 줄에 들어가게 (12/2)
+          return f.key === '전체' || f.key === placeFilter || (hasCat[f.key] && counts[f.key] > 0);
         }).map(function (f) {
           return '<button type="button" data-pfilter="' + esc(f.key) + '" class="' +
             (f.key === placeFilter ? 'on' : '') + '">' + esc(f.key) + ' ' + (counts[f.key] || 0) + '</button>';
