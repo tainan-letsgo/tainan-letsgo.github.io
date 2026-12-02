@@ -630,6 +630,7 @@
     .tl-card .title.tap { cursor: pointer; }
     .tl-card .tap-mark { color: var(--accent); font-weight: 700; }
     .tl-btns button.map-btn { border: 0; cursor: pointer; font-family: inherit; }
+    .tl-btns .tl-seg { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
     .tl-do { font-size: 15px; margin-top: 2px; }
     .tl-mv { font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
     .tl-memo { background: transparent; color: var(--muted); padding: 0; margin-top: 4px; font-size: 13px; display: block; }
@@ -715,7 +716,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.0051';
+    var APP_VERSION = '1203.0053';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -906,28 +907,31 @@
       var items = refItems(r['참고링크']);
       var segs = schedMatches(r);
       var spots = schedPlaces(r);
-      var info = spots.map(function (s) {
-        return '<button type="button" class="map-btn info-btn" data-detail="' + s.idx + '">' +
-          (spots.length > 1 ? esc(s.label) + ' 정보' : '정보') + '</button>';
-      }).join('');
-      var maps;
+      var infoBtn = function (idx, label) {
+        return '<button type="button" class="map-btn info-btn" data-detail="' + idx + '">' + esc(label) + '</button>';
+      };
+      var html;
       if (segs.length > 1) {
-        // 장소가 여러 곳이면 장소마다 [OO 지도]. 첫 장소는 일정 칸 지도링크, 나머지는 맛집·볼거리 행의 지도링크 (12/3)
+        // 장소가 여러 곳이면 한 줄에 한 장소씩: [OO 정보] [OO 지도] (12/3).
+        // 첫 장소 지도는 일정 칸 지도링크, 나머지는 맛집·볼거리 행의 지도링크. 교통·짝 없는 곳은 정보 버튼 없음
         var list = placesData(), used = {};
-        maps = segs.map(function (m, i) {
+        html = segs.map(function (m, i) {
           var u = (i === 0 && r['지도링크']) || (m.idx >= 0 ? list[m.idx]['지도링크'] : '');
-          if (!u || used[u]) return '';
-          used[u] = true;
-          return mapBtn(u, m.label + ' 지도');
+          var mb = (u && !used[u]) ? mapBtn(u, m.label + ' 지도') : '';
+          if (u) used[u] = true;
+          var ib = (m.idx >= 0 && !m.transit) ? infoBtn(m.idx, m.label + ' 정보') : '';
+          return (ib || mb) ? '<div class="tl-seg">' + ib + mb + '</div>' : '';
         }).join('');
         // 참고링크의 이름 붙은 구글맵은 위 버튼과 겹치니 뺀다
         items = items.filter(function (it) { return !(it.name && siteLabel(it.u) === '구글'); });
+        var rest = refButtons(items);
+        if (rest) html += '<div class="tl-seg">' + rest + '</div>';
       } else {
         var named = items.some(function (it) { return it.name; });
         var first = segs.length ? segs[0].label : '';
-        maps = mapBtn(r['지도링크'], named && first ? first + ' 지도' : '');
+        html = spots.map(function (s) { return infoBtn(s.idx, '정보'); }).join('') +
+          mapBtn(r['지도링크'], named && first ? first + ' 지도' : '') + refButtons(items);
       }
-      var html = info + maps + refButtons(items);
       return html ? '<div class="ref-links tl-btns">' + html + '</div>' : '';
     }
 
