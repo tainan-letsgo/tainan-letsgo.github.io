@@ -630,6 +630,7 @@
     .tl-item.now { border-left: 5px solid var(--ink); padding-left: 10px; }
     .now-badge { background: var(--ink); color: var(--lime); font-family: var(--font-display); }
     .now-badge.next { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+    .app-ver { margin-left: auto; font-size: 10px; opacity: .55; font-variant-numeric: tabular-nums; }
     .lang-btns { display: none !important; }
     .locate-fab {
       position: absolute; right: 10px; bottom: 34px; z-index: 3;
@@ -649,7 +650,7 @@
         <a class="edit-btn hard-reload" id="hardReload" href="#" target="_top" title="앱을 처음부터 다시 열어요">&#8635; 새로고침</a>
       </div>
     </div>
-    <div class="sub"><span class="dday" id="dday" hidden></span><span>12.10(목) – 12.13(일) · 3박 4일</span></div>
+    <div class="sub"><span class="dday" id="dday" hidden></span><span>12.10(목) – 12.13(일) · 3박 4일</span><span class="app-ver" id="appVer"></span></div>
     <div class="stale-bar" id="staleBar" hidden><span id="staleMsg">최신 내용을 못 받았어요. 저장된 내용을 보여 주는 중이에요</span><button type="button" id="staleRetry">다시 시도</button></div>
   </header>
   <!-- 아래 고정 메뉴: 위 고정 헤더 안에 두면 아이폰에서 스크롤할 때 깜빡여서 밖으로 뺐다 (12/2) -->
@@ -706,6 +707,21 @@
     // 구글 안(/exec)에서 열리면 google.script.run이 이미 있어서 아래는 아무것도 안 한다.
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
+    // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
+    var APP_VERSION = '1202.2303';
+    // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
+    function checkNewVersion() {
+      if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
+      fetch('./?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+        var m = t.match(/var APP_VERSION = '([^']+)'/);
+        if (!m || m[1] === APP_VERSION) return;
+        var key = 'tainan2026.reloadedFor';
+        try { if (sessionStorage.getItem(key) === m[1]) return; sessionStorage.setItem(key, m[1]); } catch (e) {}
+        location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]));
+      }).catch(function () {});
+    }
+    checkNewVersion();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkNewVersion(); });
     if (STANDALONE) {
       window.google = { script: { run: (function makeRunner(ok, fail) {
         var base = {
@@ -762,6 +778,7 @@
     };
     var DATA = null;
     var current = '일정';
+    (function () { var v = document.getElementById('appVer'); if (v && APP_VERSION.indexOf('__') !== 0) v.textContent = 'v' + APP_VERSION; })();
     (function () { var b = document.getElementById('brandArt'); if (b) b.innerHTML = ART.lantern; })();
 
     // 상단 바 D-day: 출발 전 D-n / 여행 중 n일차 / 끝나면 숨김 (대만 시간 기준)
