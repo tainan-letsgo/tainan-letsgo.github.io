@@ -715,7 +715,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.0043';
+    var APP_VERSION = '1203.0051';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -823,7 +823,7 @@
       var url = safeUrl(u);
       if (!url) return '';
       return '<a class="map-btn" href="' + esc(url) + '" target="_blank" rel="noopener">' +
-        esc(label || '지도 열기') + '</a>';
+        esc(label || '지도') + '</a>';
     }
 
     function line(label, value) {
@@ -883,7 +883,7 @@
     function refButtons(items) {
       return items.map(function (it) {
         var site = siteLabel(it.u);
-        var label = it.name ? esc(it.name)
+        var label = it.name ? esc(it.name) + (site === '구글' ? ' 지도' : '')
           : site === '유튜브' ? '&#9654; 영상 보기' : '참고 · ' + esc(site);
         return '<a class="map-btn ref-btn' + (site === '구글' ? ' is-map' : '') + '" href="' + esc(it.u) + '" target="_blank" rel="noopener">' + label + '</a>';
       }).join('');
@@ -904,40 +904,64 @@
     // 일정 카드 버튼 한 줄: 지도 열기 + 참고 버튼들. 참고에 이름 붙은 지도가 있으면(가게 여러 곳) 지도 버튼에도 첫 가게 이름을 붙인다
     function schedBtns(r) {
       var items = refItems(r['참고링크']);
-      var named = items.some(function (it) { return it.name; });
-      var first = noHan(String(r['장소'] || '').split(/\s+or\s+|·/)[0]);
+      var segs = schedMatches(r);
       var spots = schedPlaces(r);
       var info = spots.map(function (s) {
         return '<button type="button" class="map-btn info-btn" data-detail="' + s.idx + '">' +
-          (spots.length > 1 ? esc(s.label) + ' 자세히 보기' : '자세히 보기') + '</button>';
+          (spots.length > 1 ? esc(s.label) + ' 정보' : '정보') + '</button>';
       }).join('');
-      var html = info + mapBtn(r['지도링크'], named && first ? first : '') + refButtons(items);
+      var maps;
+      if (segs.length > 1) {
+        // 장소가 여러 곳이면 장소마다 [OO 지도]. 첫 장소는 일정 칸 지도링크, 나머지는 맛집·볼거리 행의 지도링크 (12/3)
+        var list = placesData(), used = {};
+        maps = segs.map(function (m, i) {
+          var u = (i === 0 && r['지도링크']) || (m.idx >= 0 ? list[m.idx]['지도링크'] : '');
+          if (!u || used[u]) return '';
+          used[u] = true;
+          return mapBtn(u, m.label + ' 지도');
+        }).join('');
+        // 참고링크의 이름 붙은 구글맵은 위 버튼과 겹치니 뺀다
+        items = items.filter(function (it) { return !(it.name && siteLabel(it.u) === '구글'); });
+      } else {
+        var named = items.some(function (it) { return it.name; });
+        var first = segs.length ? segs[0].label : '';
+        maps = mapBtn(r['지도링크'], named && first ? first + ' 지도' : '');
+      }
+      var html = info + maps + refButtons(items);
       return html ? '<div class="ref-links tl-btns">' + html + '</div>' : '';
     }
 
-    // 일정 칸 '장소'와 맞는 맛집·볼거리 행 찾기 (2026-12-03).
-    // "A (漢字)·B (漢字)" / "A or B"는 나눠서 각각 찾는다. 괄호 속 한자 덩어리가 전부 들어 있는 장소 이름이 짝.
-    // 한자가 없으면 영문 덩어리(TCRC·JODOBE 등)로 찾는다. 못 찾으면 버튼 없음
-    function schedPlaces(r) {
+    // 일정 칸 '장소'를 "·" / " or "로 나눠 각각 맛집·볼거리 행과 짝짓기 (2026-12-03).
+    // 괄호 속 한자 덩어리가 전부 들어 있는 장소 이름이 짝. 한자가 없으면 영문 덩어리(TCRC·JODOBE 등)로 찾는다
+    function schedMatches(r) {
       var list = placesData();
-      var out = [], seen = {};
-      String(r['장소'] || '').split(/\s+or\s+|·/).forEach(function (seg) {
+      return String(r['장소'] || '').split(/\s+or\s+|·/).map(function (seg) {
         seg = seg.trim();
-        if (!seg) return;
+        if (!seg) return null;
+        var m = { label: noHan(seg) || seg, idx: -1, transit: false };
         var keys = seg.match(/[㐀-鿿]{2,}/g) || [];
         var latin = false;
         if (!keys.length) { keys = (seg.match(/[A-Za-z0-9]{3,}/g) || []).map(function (k) { return k.toUpperCase(); }); latin = true; }
-        if (!keys.length) return;
+        if (!keys.length) return m;
         for (var i = 0; i < list.length; i++) {
           var name = String(list[i]['이름'] || '');
           var hay = latin ? name.toUpperCase() : name;
           if (keys.every(function (k) { return hay.indexOf(k) >= 0; })) {
-            if (!seen[i]) { seen[i] = true; out.push({ idx: i, label: noHan(seg) || seg }); }
+            m.idx = i; m.transit = /교통/.test(String(list[i]['종류'] || ''));
             break;
           }
         }
+        return m;
+      }).filter(Boolean);
+    }
+    // [정보] 버튼·이름 누르기용: 짝이 있는 곳만, 교통(역·공항)은 뺀다
+    function schedPlaces(r) {
+      var seen = {};
+      return schedMatches(r).filter(function (m) {
+        if (m.idx < 0 || m.transit || seen[m.idx]) return false;
+        seen[m.idx] = true;
+        return true;
       });
-      return out;
     }
     // 일정 목록 제목에서 한자 괄호를 뺀다 ("솽성 녹두 우유 (双生綠豆沙牛奶)" → "솽성 녹두 우유"). 한자는 헤더에만(디자이너 규칙)
     function noHan(t) {
