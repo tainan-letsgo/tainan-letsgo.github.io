@@ -559,11 +559,11 @@
       background: transparent; color: var(--ink); border: 0; border-right: 1.5px solid var(--ink);
       /* 아이폰 하단 막대 자리까지 칸을 늘리고, 글자는 위쪽 50px 안에 둔다 */
       /* 아이폰 하단 막대 자리는 전부 비우지 않고 막대에 안 닿을 만큼만(막대 높이 - 14px) 띄운다 → 메뉴가 덜 두꺼워 보이게 (12/2) */
-      padding: 0 16px max(0px, calc(env(safe-area-inset-bottom) - 14px)); min-height: calc(46px + max(0px, calc(env(safe-area-inset-bottom) - 14px)));
+      padding: 0 16px max(0px, calc(env(safe-area-inset-bottom) - 14px)); min-height: calc(50px + max(0px, calc(env(safe-area-inset-bottom) - 14px)));   /* 12/2 밤: 46→50 살짝 높임 */
     }
     nav button:last-child { border-right: 0; }
     /* 맨 아래 내용이 메뉴에 가리지 않게: 메뉴 높이(50) + 아이폰 하단 막대 자리 + 여유 */
-    body { padding-bottom: calc(46px + env(safe-area-inset-bottom) + 16px); }
+    body { padding-bottom: calc(50px + env(safe-area-inset-bottom) + 16px); }
     /* 홈 화면 앱(아이폰)에서 내용이 짧은 탭은 아래 고정 메뉴가 바닥에서 떠 보이는 문제(12/2) → 화면을 항상 꽉 채운다 */
     html { min-height: 100%; }
     body { min-height: 100vh; min-height: 100dvh; }
@@ -708,7 +708,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1202.2303';
+    var APP_VERSION = '1202.2317';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
