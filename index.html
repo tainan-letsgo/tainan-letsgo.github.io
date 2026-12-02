@@ -716,7 +716,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.0053';
+    var APP_VERSION = '1203.0056';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -915,17 +915,27 @@
         // 장소가 여러 곳이면 한 줄에 한 장소씩: [OO 정보] [OO 지도] (12/3).
         // 첫 장소 지도는 일정 칸 지도링크, 나머지는 맛집·볼거리 행의 지도링크. 교통·짝 없는 곳은 정보 버튼 없음
         var list = placesData(), used = {};
-        html = segs.map(function (m, i) {
-          var u = (i === 0 && r['지도링크']) || (m.idx >= 0 ? list[m.idx]['지도링크'] : '');
+        // 참고링크에 장소 이름을 붙인 구글맵("라라락커 https://maps...")이 있으면 그 장소 지도로 쓴다
+        var namedMap = function (label) {
+          var hit = items.filter(function (it) {
+            return it.name && siteLabel(it.u) === '구글' && (it.name.indexOf(label) >= 0 || label.indexOf(it.name) >= 0);
+          })[0];
+          return hit ? hit.u : '';
+        };
+        var rows = segs.map(function (m, i) {
+          var u = (i === 0 && r['지도링크']) || (m.idx >= 0 ? list[m.idx]['지도링크'] : '') || namedMap(m.label);
           var mb = (u && !used[u]) ? mapBtn(u, m.label + ' 지도') : '';
           if (u) used[u] = true;
           var ib = (m.idx >= 0 && !m.transit) ? infoBtn(m.idx, m.label + ' 정보') : '';
-          return (ib || mb) ? '<div class="tl-seg">' + ib + mb + '</div>' : '';
-        }).join('');
+          return ib + mb;
+        }).filter(Boolean);
         // 참고링크의 이름 붙은 구글맵은 위 버튼과 겹치니 뺀다
         items = items.filter(function (it) { return !(it.name && siteLabel(it.u) === '구글'); });
         var rest = refButtons(items);
-        if (rest) html += '<div class="tl-seg">' + rest + '</div>';
+        // 버튼 있는 장소가 한 곳뿐이면(예: 가오슝역·라라락커) 줄을 나누지 않고 한 줄로
+        html = rows.length > 1
+          ? rows.concat(rest ? [rest] : []).map(function (x) { return '<div class="tl-seg">' + x + '</div>'; }).join('')
+          : rows.join('') + rest;
       } else {
         var named = items.some(function (it) { return it.name; });
         var first = segs.length ? segs[0].label : '';
