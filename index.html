@@ -670,7 +670,6 @@
       <div class="legend map-legend" id="mapLegend" hidden></div>
     </div>
     <div class="map-msg" id="mapUnplaced"></div>
-    <button type="button" class="reload" id="mapReloadBtn">새로 불러오기</button>
   </section>
 
   <!-- [자세히]를 누르면 아래에서 올라오는 상세 화면 -->
@@ -1964,7 +1963,7 @@
       if (saved) { mapKey = saved; finish(saved); }
       if (!(window.google && google.script && google.script.run)) { finish(null); return; }
       var timer = setTimeout(function () {
-        if (!answered) setLocateMsg('[지도] 서버 답이 늦어서 기본 지도로 띄웠어요. 새로 불러오기를 누르면 다시 시도해요.');
+        if (!answered) setLocateMsg('[지도] 서버 답이 늦어서 기본 지도로 띄웠어요. 위쪽 새로고침을 누르면 다시 시도해요.');
         finish(null);
       }, 8000);
       google.script.run
@@ -1987,7 +1986,7 @@
       var S = SDK();
       if (!S || typeof S.Map !== 'function') {
         setLocateMsg('[지도] MapTiler SDK를 못 불러왔어요 (Map: ' + (S ? typeof S.Map : 'undefined') + ')');
-        showMapNotice('지도 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 불러와 주세요.');
+        showMapNotice('지도 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 위쪽 새로고침을 눌러 주세요.');
         return;
       }
       var base = {
@@ -3076,7 +3075,6 @@
       if (!document.getElementById('formSheet').hidden) closeForm();
       else closeDetail();
     });
-    document.getElementById('mapReloadBtn').addEventListener('click', function () { load(null, true); });
     document.getElementById('locateBtn').addEventListener('click', toggleLocate);
 
     // 준비 탭: 위에 체크리스트, 아래에 준비물. 시트는 두 탭 그대로 따로 읽는다
@@ -3109,8 +3107,7 @@
         var rows = rowsFor(current);
         html = (rows.length || current === '경비' || current === '준비') ? RENDERERS[current](rows) : emptyBox();   // 경비는 비어 있어도 추가 버튼을, 준비는 두 시트를 직접 읽는다
       }
-      view.innerHTML = html + '<button type="button" class="reload no-print" id="reloadBtn">새로 불러오기</button>';
-      document.getElementById('reloadBtn').addEventListener('click', function () { load(null, true); });
+      view.innerHTML = html;   // 탭마다 있던 '새로 불러오기'는 뺌(12/2): 열 때·돌아올 때 자동으로 받고, 헤더 '새로고침'이 있음
       hydratePhotos(view);
     }
 
