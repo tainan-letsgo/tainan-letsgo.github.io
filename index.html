@@ -549,6 +549,8 @@
     /* 메뉴: 화면 맨 아래에 고정 (카톡 하단 메뉴처럼, 12/2). 옆으로 밀어서 나머지 탭을 본다 */
     nav {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      /* 스크롤 중 깜빡임 방지: 메뉴를 따로 그리는 층으로 분리 */
+      -webkit-transform: translateZ(0); transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden;
       gap: 0; padding: 0;
       background: var(--cream); border-top: 1.5px solid var(--ink);
     }
@@ -648,9 +650,10 @@
       </div>
     </div>
     <div class="sub"><span class="dday" id="dday" hidden></span><span>12.10(목) – 12.13(일) · 3박 4일</span></div>
-    <nav id="tabs"></nav>
     <div class="stale-bar" id="staleBar" hidden><span id="staleMsg">최신 내용을 못 받았어요. 저장된 내용을 보여 주는 중이에요</span><button type="button" id="staleRetry">다시 시도</button></div>
   </header>
+  <!-- 아래 고정 메뉴: 위 고정 헤더 안에 두면 아이폰에서 스크롤할 때 깜빡여서 밖으로 뺐다 (12/2) -->
+  <nav id="tabs"></nav>
   <main id="view"><div class="status">불러오는 중...</div></main>
 
   <!-- 지도 탭: 다른 탭처럼 매번 다시 그리면 지도가 깨지니까 따로 두고 보이기/숨기기만 한다 -->
