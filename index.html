@@ -621,7 +621,8 @@
     .kw-search { margin: 0 0 8px; }
     /* 일정 편집 (12/3) */
     .sched-edit { float: right; margin-left: 8px; background: none; border: 0; padding: 0 0 4px 6px; font-size: 12px; color: var(--muted); text-decoration: underline; cursor: pointer; font-family: inherit; }
-    .sched-add { display: block; margin: 0 0 14px 64px; }
+    /* 날짜 끝 [+ 이 날 일정 추가]: 목록 폭 그대로 네모 점선 버튼, 위 구분선과 띄움 (12/3 수둠 캡처) */
+    .btn.sched-add { display: block; width: 100%; margin: 12px 0 6px; border-radius: 0; border: 1.5px dashed var(--ink); background: transparent; color: var(--ink); }
     .pick-row { margin-top: 6px; }
     .pick-row select { width: 100%; }
     .pick-mode { display: flex; gap: 4px; margin-top: 6px; }
@@ -755,7 +756,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.2350';
+    var APP_VERSION = '1203.2358';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
