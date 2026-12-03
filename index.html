@@ -742,7 +742,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.2334';
+    var APP_VERSION = '1203.2341';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -2090,7 +2090,7 @@
         (kwOf(r).length ? '<div class="kw-row">' + kwTags(r, 'map') + '</div>' : '') +
         stampTag(r['이름']) +
         (r['대표 메뉴'] ? '<div class="line">대표 메뉴 <b>' + esc(r['대표 메뉴']) + '</b></div>' : '') +
-        nearSame(r, idx) +
+        (SHOW_NEAR ? nearSame(r, idx) : '') +
         '<div class="btns">' +
         '<button type="button" class="map-btn" data-detail="' + idx + '">자세히</button>' +
         mapBtn(r['지도링크'], '구글맵 길찾기') +
@@ -2101,6 +2101,7 @@
     // 근처 같은 키워드 (2차, 12/3): 대표 키워드 2개마다 직선 NEAR_METERS 안의 다른 가게 가까운 순 3곳.
     // 일정이 틀어졌을 때 "이 근처 다른 빙수집?"을 바로 찾는 용도. 거리는 직선이라 실제 걷는 길은 더 길다
     var NEAR_METERS = 800;
+    var SHOW_NEAR = false;   // 12/3 밤 수둠: 정보창 정보가 너무 많아서 뺌. true로 바꾸면 다시 나옴
     function nearSame(r, idx) {
       var ll = coords(r);
       if (!ll || filterOf(r['종류']) === '교통') return '';
