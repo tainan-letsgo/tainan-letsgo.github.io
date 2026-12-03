@@ -619,6 +619,18 @@
     .place-filters .filter-row.kw button, #mapFilters .filter-row.kw button { border-style: dashed; }
     .place-filters .filter-row.kw button.on, #mapFilters .filter-row.kw button.on { border-style: solid; }
     .kw-search { margin: 0 0 8px; }
+    .kw-explain { font-size: 13px; background: var(--tag-bg); border: 1px solid var(--tag-line); padding: 6px 10px; margin: 2px 0 8px; line-height: 1.45; }
+    .kw-explain b { font-weight: 700; margin-right: 4px; }
+    .near-btn {
+      display: inline-block; margin: 3px 4px 0 0; padding: 2px 8px; font-size: 12px; font-family: inherit; cursor: pointer;
+      background: transparent; color: var(--ink); border: 1px solid var(--tag-line);
+    }
+    .near-btn small { color: var(--muted); font-size: 11px; }
+    .pop .line.near { margin-top: 5px; }
+    .kw-dict-item { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .kw-dict-item:last-of-type { border-bottom: 0; }
+    .kw-dict-head .kw { font-size: 14px; font-weight: 700; color: var(--ink); }
+    .kw-shops { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .kw-search input {
       width: 100%; font-size: 16px; line-height: 1.2; padding: 5px 12px; height: 32px; border: 1.5px solid var(--ink); border-radius: 999px;
       background: var(--card); color: var(--ink); font-family: inherit; -webkit-appearance: none; appearance: none;
@@ -730,7 +742,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.2326';
+    var APP_VERSION = '1203.2334';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -1258,6 +1270,8 @@
       var i = list.indexOf(k);
       if (i >= 0) list.splice(i, 1); else list.push(k);
     }
+    // 검색창 켜기/끄기. 12/3 밤 수둠: 일단 빼기(최지수 의견 듣고 다시 켤 수 있음) → true로 바꾸면 맛집·지도 탭에 다시 나옴
+    var SHOW_SEARCH = false;
     var placeKw = [];      // 맛집·볼거리 탭에서 고른 키워드
     var placeQuery = '';   // 맛집·볼거리 탭 검색어
     var mapKw = [];
@@ -1271,7 +1285,7 @@
       var sugBtn = '<div class="place-actions no-print">' +
         '<button type="button" class="btn" data-add-new="1">+ 장소 추가</button>' +
         '<button type="button" class="btn ghost" data-sug-new="1">+ 장소 제안 (캡처·블로그)</button></div>';
-      var search = '<div class="kw-search no-print"><input type="search" id="placeSearch" placeholder="🔍 가게 이름·메뉴·키워드 검색 (예: 우육면, 그릇)" value="' +
+      var search = !SHOW_SEARCH ? '' : '<div class="kw-search no-print"><input type="search" id="placeSearch" placeholder="🔍 가게 이름·메뉴·키워드 검색 (예: 우육면, 그릇)" value="' +
         esc(placeQuery) + '" autocomplete="off" enterkeyhint="search"></div>';
       return search + '<div id="placeBody">' + placeBody(rows) + '</div>' + sugBtn + renderSuggestions();
     }
@@ -1319,6 +1333,9 @@
       rows.forEach(function (r, idx) { if (byCat(r) && byRegion(r) && byDay(r) && byQ(r) && byKw(r)) shown.push({ r: r, idx: idx }); });
       if (!shown.length) chips += '<div class="section-label">' + (placeQuery ? '‘' + esc(placeQuery) + '’ 검색 결과가 고른 일차·동네·종류 안에 없어요. 버튼을 ‘전체’로 바꿔 보세요.' :
         '이 일차·동네·종류에 맞는 장소가 없어요. 다른 버튼을 눌러 보세요.') + '</div>';
+      var q = kwNorm(placeQuery);
+      var qKws = q ? (KEYWORD_ALIAS[q] || (KEYWORD_ORDER.indexOf(q) >= 0 ? [q] : [])) : [];
+      chips += kwExplain((placeFilter !== '전체' ? placeKw : []).concat(qKws));
       var body;
       if (placeDay === '전체') {
         body = shown.map(function (x) { return placeCard(x.r, x.idx); }).join('');
@@ -1752,10 +1769,29 @@
       var html = '<div class="study-tools no-print">' +
         '<button type="button" class="btn ghost small" data-study-all="open">모두 펼치기</button>' +
         '<button type="button" class="btn ghost small" data-study-all="close">모두 접기</button></div>';
-      var prev = null;
+      var prev = null, dict = [];
+      // 제목이 '#'로 시작하는 줄 = 키워드 사전 항목. 연달아 있는 것끼리 토글 하나로 묶는다 (12/3)
+      var flushDict = function () {
+        if (!dict.length) return;
+        html += '<details class="study-item kw-dict">' +
+          '<summary>키워드 사전: 낯선 메뉴·장소 한눈에 (' + dict.length + '개)</summary>' +
+          '<div class="study-inner">' + dict.map(function (d) {
+            var kw = String(d['제목']).replace(/^#/, '').trim();
+            return '<div class="kw-dict-item"><div class="kw-dict-head"><span class="kw" data-kw="' + esc(kw) + '" data-kw-to="place">#' + esc(kw) + '</span></div>' +
+              (d['내용'] ? formatStudy(d['내용']) : '') + kwShops(kw) + '</div>';
+          }).join('') + studySource({ '출처': dict.map(function (d) { return String(d['출처'] || ''); }).join('\n').split('\n')
+            .map(function (l) { return l.trim(); }).filter(function (l, i, a) { return l && a.indexOf(l) === i; }).join('\n'), '확인일': dict[0]['확인일'] }) + '</div></details>';
+        dict = [];
+      };
       sorted.forEach(function (x) {
         var r = x.r;
         var cat = String(r['분류'] || '').trim() || '기타';
+        if (/^#/.test(String(r['제목'] || '').trim())) {
+          if (cat !== prev) { flushDict(); html += '<div class="day-title">' + esc(cat) + '</div>'; prev = cat; }
+          dict.push(r);
+          return;
+        }
+        flushDict();
         if (cat !== prev) {
           html += '<div class="day-title">' + esc(cat) + '</div>';
           prev = cat;
@@ -1779,7 +1815,38 @@
             '</div></details>';
         }
       });
+      flushDict();
       return html;
+    }
+
+    // 키워드 사전: 지역 공부 탭에서 제목이 '#키워드'인 줄의 내용
+    function kwDict() {
+      var d = {};
+      ((DATA && DATA['지역 공부']) || []).forEach(function (r) {
+        var t = String(r['제목'] || '').trim();
+        if (/^#/.test(t) && r['내용']) d[t.replace(/^#/, '').trim()] = String(r['내용']);
+      });
+      return d;
+    }
+    // 그 키워드를 단 가게 이름 버튼 (누르면 자세히)
+    function kwShops(kw) {
+      var list = [];
+      placesData().forEach(function (r, i) { if (kwOf(r).indexOf(kw) >= 0) list.push({ r: r, i: i }); });
+      if (!list.length) return '';
+      // 대표 키워드로 단 곳(맨 앞)을 먼저
+      list.sort(function (a, b) { return kwOf(a.r).indexOf(kw) - kwOf(b.r).indexOf(kw); });
+      return '<div class="kw-shops">우리 목록 ' + list.length + '곳: ' + list.map(function (x) {
+        return '<button type="button" class="near-btn" data-detail="' + x.i + '">' + esc(shortName(x.r['이름'])) + '</button>';
+      }).join('') + '</div>';
+    }
+    // 맛집·볼거리 탭에서 키워드를 고르거나 키워드로 검색하면 위에 뜨는 설명 상자
+    function kwExplain(kws) {
+      var d = kwDict();
+      var hit = kws.filter(function (k, i, a) { return d[k] && a.indexOf(k) === i; });
+      if (!hit.length) return '';
+      return hit.map(function (k) {
+        return '<div class="kw-explain"><b>#' + esc(k) + '</b> ' + esc(d[k].split('\n').filter(function (l) { return l.trim(); })[0].replace(/^-\s*/, '')) + '</div>';
+      }).join('');
     }
 
     // ===== 지도 탭 =====
@@ -2023,11 +2090,37 @@
         (kwOf(r).length ? '<div class="kw-row">' + kwTags(r, 'map') + '</div>' : '') +
         stampTag(r['이름']) +
         (r['대표 메뉴'] ? '<div class="line">대표 메뉴 <b>' + esc(r['대표 메뉴']) + '</b></div>' : '') +
+        nearSame(r, idx) +
         '<div class="btns">' +
         '<button type="button" class="map-btn" data-detail="' + idx + '">자세히</button>' +
         mapBtn(r['지도링크'], '구글맵 길찾기') +
         reviewBtn(idx) +
         '</div></div>';
+    }
+
+    // 근처 같은 키워드 (2차, 12/3): 대표 키워드 2개마다 직선 NEAR_METERS 안의 다른 가게 가까운 순 3곳.
+    // 일정이 틀어졌을 때 "이 근처 다른 빙수집?"을 바로 찾는 용도. 거리는 직선이라 실제 걷는 길은 더 길다
+    var NEAR_METERS = 800;
+    function nearSame(r, idx) {
+      var ll = coords(r);
+      if (!ll || filterOf(r['종류']) === '교통') return '';
+      var list = placesData();
+      return kwOf(r).slice(0, 2).map(function (kw) {
+        var near = [];
+        list.forEach(function (p, i) {
+          if (i === idx || kwOf(p).indexOf(kw) < 0 || filterOf(p['종류']) === '교통') return;
+          var pl = coords(p);
+          if (!pl) return;
+          var d = distM(ll, pl);
+          if (d <= NEAR_METERS) near.push({ i: i, p: p, d: d });
+        });
+        if (!near.length) return '';
+        near.sort(function (a, b) { return a.d - b.d; });
+        return '<div class="line near">근처 #' + esc(kw) + ' ' + near.length + '곳 ' + near.slice(0, 3).map(function (x) {
+          return '<button type="button" class="near-btn" data-detail="' + x.i + '">' + esc(shortName(x.p['이름'])) +
+            ' <small>' + (Math.round(x.d / 50) * 50) + 'm</small></button>';
+        }).join('') + '</div>';
+      }).join('');
     }
 
     // 서로 GROUP_METERS 안에 있는 장소를 한 묶음으로 (같은 건물·옆 가게)
@@ -2400,6 +2493,7 @@
     (function () {
       var inp = document.getElementById('mapSearch'), timer = null;
       if (!inp) return;
+      if (!SHOW_SEARCH) { inp.parentNode.hidden = true; return; }
       inp.addEventListener('input', function () {
         clearTimeout(timer);
         timer = setTimeout(function () {
