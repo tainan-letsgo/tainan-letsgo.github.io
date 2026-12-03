@@ -424,8 +424,9 @@
     .btn.danger { background: var(--card); color: #B3141B; border-color: var(--terracotta); }
     .btn.small { padding: 4px 12px; font-size: 13px; }
     .btn.exp-add { display: block; width: 100%; margin: 4px 0 12px; }
-    .place-actions { display: flex; gap: 8px; margin: 4px 0 12px; }
-    .place-actions .btn { flex: 1; }
+    /* 장소 추가·제안: 목록 맨 아래, 사각 버튼 (12/3) */
+    .place-actions { display: flex; gap: 8px; margin: 18px 0 12px; }
+    .place-actions .btn { flex: 1; border-radius: 0; }
     .btn:disabled { opacity: 0.6; cursor: default; }
     .card.stamped { border-color: var(--ok); }
     .tag.done { margin-left: 0; margin-top: 6px; }
@@ -619,7 +620,7 @@
     .place-filters .filter-row.kw button.on, #mapFilters .filter-row.kw button.on { border-style: solid; }
     .kw-search { margin: 0 0 8px; }
     .kw-search input {
-      width: 100%; font-size: 16px; padding: 8px 14px; border: 1.5px solid var(--ink); border-radius: 999px;
+      width: 100%; font-size: 16px; line-height: 1.2; padding: 5px 12px; height: 32px; border: 1.5px solid var(--ink); border-radius: 999px;
       background: var(--card); color: var(--ink); font-family: inherit; -webkit-appearance: none; appearance: none;
     }
     /* 일정: 카드 대신 줄로 나눈 목록 */
@@ -679,8 +680,8 @@
 
   <!-- 지도 탭: 다른 탭처럼 매번 다시 그리면 지도가 깨지니까 따로 두고 보이기/숨기기만 한다 -->
   <section id="mapPane" hidden>
-    <div class="filters" id="mapFilters"></div>
     <div class="kw-search"><input type="search" id="mapSearch" placeholder="🔍 가게 이름·메뉴·키워드 검색" autocomplete="off" enterkeyhint="search"></div>
+    <div class="filters" id="mapFilters"></div>
     <!-- 지도 글자 언어 버튼은 숨김(2026-12-02). 언어는 처음 설정(영어) 그대로 -->
     <span class="filters lang-btns" id="langBtns" hidden></span>
     <div class="map-msg" id="locateMsg"></div>
@@ -729,7 +730,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.2314';
+    var APP_VERSION = '1203.2326';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -1272,7 +1273,7 @@
         '<button type="button" class="btn ghost" data-sug-new="1">+ 장소 제안 (캡처·블로그)</button></div>';
       var search = '<div class="kw-search no-print"><input type="search" id="placeSearch" placeholder="🔍 가게 이름·메뉴·키워드 검색 (예: 우육면, 그릇)" value="' +
         esc(placeQuery) + '" autocomplete="off" enterkeyhint="search"></div>';
-      return sugBtn + search + '<div id="placeBody">' + placeBody(rows) + '</div>' + renderSuggestions();
+      return search + '<div id="placeBody">' + placeBody(rows) + '</div>' + sugBtn + renderSuggestions();
     }
 
     function placeBody(rows) {
