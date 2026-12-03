@@ -619,6 +619,19 @@
     .place-filters .filter-row.kw button, #mapFilters .filter-row.kw button { border-style: dashed; }
     .place-filters .filter-row.kw button.on, #mapFilters .filter-row.kw button.on { border-style: solid; }
     .kw-search { margin: 0 0 8px; }
+    /* 일정 편집 (12/3) */
+    .sched-edit { float: right; margin-left: 8px; background: none; border: 0; padding: 0 0 4px 6px; font-size: 12px; color: var(--muted); text-decoration: underline; cursor: pointer; font-family: inherit; }
+    .sched-add { display: block; margin: 0 0 14px 64px; }
+    .pick-row { margin-top: 6px; }
+    .pick-row select { width: 100%; }
+    .pick-mode { display: flex; gap: 4px; margin-top: 6px; }
+    .pick-mode button { flex: 1; font-size: 12px; padding: 4px 2px; background: transparent; border: 1.5px solid var(--ink); color: var(--ink); font-family: inherit; cursor: pointer; }
+    .pick-mode button.on { background: var(--ink); color: var(--cream); }
+    .sched-log { margin-top: 18px; }
+    .log-item { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .log-item:last-child { border-bottom: 0; }
+    .log-item .muted { color: var(--muted); font-size: 12px; }
+    .log-item .btn { margin-top: 4px; }
     .kw-explain { font-size: 13px; background: var(--tag-bg); border: 1px solid var(--tag-line); padding: 6px 10px; margin: 2px 0 8px; line-height: 1.45; }
     .kw-explain b { font-weight: 700; margin-right: 4px; }
     .near-btn {
@@ -742,7 +755,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1203.2341';
+    var APP_VERSION = '1203.2350';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -1063,6 +1076,7 @@
           return '<div class="tl-item' + state + '">' +
             '<div class="tl-time">' + esc(r['시간'] || '') + '</div>' +
             '<div class="card tl-card">' +
+            (r['일정ID'] ? '<button type="button" class="sched-edit no-print" data-sched-edit="' + esc(r['일정ID']) + '">수정</button>' : '') +
             (state === ' now' ? '<span class="now-badge">지금</span>' : state === ' next' ? '<span class="now-badge next">다음</span>' : '') +
             (move ? '<div class="tl-mv">' + esc(move) + '</div>' : '') +
             (function () {
@@ -1085,8 +1099,190 @@
             (r['메모'] ? '<div class="tl-memo">' + esc(r['메모']) + '</div>' : '') +
             schedBtns(r) +
             '</div></div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>' +
+          (dn ? '<button type="button" class="btn ghost small sched-add no-print" data-sched-add="' + esc(String(d).slice(0, 10)) + '">+ 이 날 일정 추가</button>' : '');
+      }).join('') + schedLogHtml();
+    }
+
+    // ===== 일정 편집 (3차, 12/3): 수정·추가·삭제는 Code.gs가 일정ID로 줄을 찾고, 열었을 때 값(snap)이 그대로일 때만 저장 =====
+    var SCHED_FIELDS = ['날짜', '시간', '장소', '할 일', '이동수단', '지도링크', '메모'];
+    var EDITOR_KEY = 'tainan2026.editor';
+    function schedById(id) {
+      return ((DATA && DATA['일정']) || []).filter(function (r) { return String(r['일정ID'] || '').trim() === id; })[0] || null;
+    }
+    // 맛집·볼거리 이름 → 일정 칸 형식 "한국어 (한자)". 한자 덩어리가 들어가야 앱이 가게와 짝짓는다
+    function schedNameOf(name) {
+      name = String(name || '').trim();
+      var han = (name.match(/[\u3400-\u9fff]{2,}/g) || []).sort(function (a, b) { return b.length - a.length; })[0] || '';
+      var outside = name.replace(/\([^()]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim();
+      var ko = outside;
+      if (!/[가-힣]/.test(outside)) {
+        // 바깥이 한자·영문뿐이면 괄호 안 한국어 부분을 쓴다 ("臣陽號 (천양하오, ChenYangHao)" → 천양하오)
+        var inner = (name.match(/\(([^()]*)\)/) || ['', ''])[1].split(/[,，]/).filter(function (x) { return /[가-힣]/.test(x); })[0];
+        if (inner) ko = inner.trim();
+      }
+      if (han) return ko.indexOf(han) < 0 ? ko + ' (' + han + ')' : ko;
+      // 한자가 없는 가게는 영문 덩어리(3자 이상)로 짝짓는다 → 이름에 하나는 남긴다 ("파리파리 (PARIPARI)")
+      var latin = (name.match(/[A-Za-z0-9]{3,}/g) || [])[0];
+      return latin && !/[A-Za-z0-9]{3,}/.test(ko) ? ko + ' (' + latin + ')' : ko;
+    }
+
+    function hhmm(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
+
+    function openSchedForm(row, date) {
+      var snap = null;
+      if (row) { snap = {}; SCHED_FIELDS.forEach(function (h) { snap[h] = String(row[h] || '').trim(); }); }
+      FORM = { schedId: row ? String(row['일정ID']) : '', snap: snap, pickMode: 'set' };
+      var places = placesData().map(function (p, i) { return { p: p, i: i }; })
+        .filter(function (x) { return filterOf(x.p['종류']) !== '교통'; });
+      var groups = {};
+      places.forEach(function (x) { var k = filterOf(x.p['종류']); (groups[k] = groups[k] || []).push(x); });
+      var pick = '<select id="schPick"><option value="">맛집·볼거리 목록에서 고르기</option>' +
+        PLACE_FILTERS.filter(function (f) { return groups[f.key]; }).map(function (f) {
+          return '<optgroup label="' + esc(f.key) + '">' + groups[f.key].map(function (x) {
+            return '<option value="' + x.i + '">' + esc(schedNameOf(x.p['이름'])) + '</option>';
+          }).join('') + '</optgroup>';
+        }).join('') + '</select>';
+      var names = memberNames(), me = '';
+      try { me = localStorage.getItem(EDITOR_KEY) || ''; } catch (e) {}
+      openForm(
+        '<div class="head"><span class="title">' + (row ? '일정 고치기' : '일정 추가') + '</span>' +
+        '<button type="button" class="close" data-close="form">닫기</button></div>' +
+        '<div class="field"><label>날짜·시간</label><div class="field-row">' +
+        '<select id="schDate" class="grow">' + TRIP_DAYS.map(function (d) {
+          return '<option value="' + d.date + '">' + d.n + '일차 ' + esc(d.sub) + '</option>';
+        }).join('') + '</select>' +
+        '<input id="schTime" type="time" step="300" class="cur"></div></div>' +
+        '<div class="field"><label for="schPlace">장소</label><input id="schPlace" type="text" maxlength="200" placeholder="예: 숙소, 또는 아래에서 고르기">' +
+        '<div class="field-row pick-row">' + pick + '</div>' +
+        '<div class="pick-mode" id="schMode"><button type="button" data-mode="set" class="on">바꾸기</button>' +
+        '<button type="button" data-mode="or">or로 더하기</button><button type="button" data-mode="dot">·로 더하기</button></div></div>' +
+        '<div class="field"><label for="schDo">할 일</label><input id="schDo" type="text" maxlength="200" placeholder="예: 점심: 단자이면"></div>' +
+        '<div class="field"><label for="schMove">이동수단</label><input id="schMove" type="text" maxlength="100" placeholder="예: 걷기 5분, 택시 10분"></div>' +
+        '<div class="field"><label for="schMemo">메모</label><textarea id="schMemo" rows="2" maxlength="500"></textarea></div>' +
+        '<div class="field"><label for="schMap">지도링크 (목록에서 고르면 자동)</label><input id="schMap" type="url" maxlength="1000"></div>' +
+        '<div class="field"><label for="schWho">고친 사람</label><select id="schWho"><option value="">이름 고르기</option>' + options(names, me) + '</select></div>' +
+        (row && row['참고링크'] ? '<div class="line">참고링크는 시트에서만 고칠 수 있어요</div>' : '') +
+        '<div class="form-msg" id="formMsg"></div>' +
+        '<div class="form-btns">' + (row ? '<button type="button" class="btn danger" id="schDel">삭제</button>' : '') +
+        '<button type="button" class="btn" id="schSave">저장</button></div>'
+      );
+      var d0 = row ? String(row['날짜'] || '').slice(0, 10) : (date || '');
+      if (!TRIP_DAYS.some(function (d) { return d.date === d0; })) d0 = TRIP_DAYS[0].date;
+      document.getElementById('schDate').value = d0;
+      document.getElementById('schTime').value = row ? hhmm(row['시간']) : '';
+      document.getElementById('schPlace').value = row ? String(row['장소'] || '') : '';
+      document.getElementById('schDo').value = row ? String(row['할 일'] || '') : '';
+      document.getElementById('schMove').value = row ? String(row['이동수단'] || '') : '';
+      document.getElementById('schMemo').value = row ? String(row['메모'] || '') : '';
+      document.getElementById('schMap').value = row ? String(row['지도링크'] || '') : '';
+      Array.prototype.forEach.call(document.querySelectorAll('#schMode button'), function (b) {
+        b.addEventListener('click', function () {
+          FORM.pickMode = b.getAttribute('data-mode');
+          Array.prototype.forEach.call(document.querySelectorAll('#schMode button'), function (x) { x.classList.toggle('on', x === b); });
+        });
+      });
+      document.getElementById('schPick').addEventListener('change', function (e) {
+        var p = placesData()[parseInt(e.target.value, 10)];
+        e.target.value = '';
+        if (!p) return;
+        var nm = schedNameOf(p['이름']), inp = document.getElementById('schPlace'), cur = inp.value.trim();
+        if (FORM.pickMode === 'set' || !cur) {
+          inp.value = nm;
+          document.getElementById('schMap').value = String(p['지도링크'] || '');   // 첫 장소 지도 = 일정 칸 지도링크
+        } else {
+          inp.value = cur + (FORM.pickMode === 'or' ? ' or ' : '·') + nm;
+        }
+      });
+      document.getElementById('schSave').addEventListener('click', submitSched);
+      if (row) document.getElementById('schDel').addEventListener('click', deleteSched);
+    }
+
+    function schedWho() {
+      var who = document.getElementById('schWho').value;
+      if (!who) { formMsg('고친 사람을 골라 주세요'); return ''; }
+      try { localStorage.setItem(EDITOR_KEY, who); } catch (e) {}
+      return who;
+    }
+    // 저장·삭제 실패 처리: 누가 먼저 고쳤으면 새로 불러온다
+    function schedFail(e) {
+      formBusy(false);
+      if (errCode(e) === 'CONFLICT' || errCode(e) === 'NOT_FOUND') { closeForm(); alertBox(errText(e)); load(null, true); return; }
+      formMsg(errText(e));
+    }
+    function submitSched() {
+      if (!FORM) return;
+      var f = {
+        '날짜': document.getElementById('schDate').value,
+        '시간': document.getElementById('schTime').value,
+        '장소': document.getElementById('schPlace').value.trim(),
+        '할 일': document.getElementById('schDo').value.trim(),
+        '이동수단': document.getElementById('schMove').value.trim(),
+        '지도링크': document.getElementById('schMap').value.trim(),
+        '메모': document.getElementById('schMemo').value
+      };
+      if (!/^\d{1,2}:\d{2}$/.test(f['시간'])) { formMsg('시간을 넣어 주세요'); return; }
+      if (!f['장소']) { formMsg('장소를 적거나 골라 주세요'); return; }
+      var who = schedWho();
+      if (!who) return;
+      var id = FORM.schedId, snap = FORM.snap;
+      formBusy(true);
+      withCode(function (code) {
+        return id ? call('updateSchedule', code, { id: id, fields: f, snap: snap, author: who })
+          : call('addSchedule', code, { fields: f, author: who });
+      }).then(function (res) {
+        formBusy(false);
+        if (!res) return;
+        schedDay = TRIP_DAYS.filter(function (d) { return d.date === f['날짜']; })[0].n;   // 옮긴 날로 화면 이동
+        closeForm();
+        load();
+      }).catch(schedFail);
+    }
+    function deleteSched() {
+      if (!FORM || !FORM.schedId) return;
+      var who = schedWho();
+      if (!who) return;
+      var id = FORM.schedId, snap = FORM.snap;
+      confirmBox('"' + (snap['시간'] || '') + ' ' + noHan(snap['장소'] || '') + '" 일정을 지울까요? 아래 [최근 고친 기록]에서 되돌릴 수 있어요', function () {
+        withCode(function (code) { return call('deleteSchedule', code, { id: id, snap: snap, author: who }); })
+          .then(function (res) { if (res) { closeForm(); load(); } })
+          .catch(schedFail);
+      });
+    }
+
+    // 일정 탭 맨 아래: 최근 고친 기록 10개 + [되돌리기]
+    function schedLogHtml() {
+      var rows = ((DATA && DATA['일정 기록']) || []).filter(function (r) { return String(r['기록ID'] || '').trim(); });
+      if (!rows.length) return '';
+      var parse = function (v) { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+      var label = function (o) { return o ? (String(o['날짜'] || '').slice(5, 10).replace('-', '/') + ' ' + (o['시간'] || '') + ' ' + noHan(o['장소'] || '')) : ''; };
+      var list = rows.slice(-10).reverse().map(function (r) {
+        var b = parse(r['고치기 전']), a = parse(r['고친 뒤']), act = String(r['동작'] || '');
+        var what = act === '추가' ? label(a) : act === '삭제' ? label(b) : label(a || b);
+        var changed = (act === '수정' && a && b) ? SCHED_FIELDS.filter(function (h) {
+          return String(a[h] || '').trim() !== String(b[h] || '').trim();
+        }) : [];
+        var undone = String(r['되돌림'] || '').trim();
+        var canUndo = !undone && act !== '되돌리기';
+        return '<div class="log-item"><div><b>' + esc(act) + '</b> ' + esc(what) +
+          (changed.length ? ' <span class="muted">(' + esc(changed.join('·')) + ' 바뀜' +
+            (changed.indexOf('시간') >= 0 || changed.indexOf('날짜') >= 0 ? ', 전: ' + esc(label(b)) : '') + ')</span>' : '') + '</div>' +
+          '<div class="muted">' + esc(r['시각'] || '') + ' · ' + esc(r['고친 사람'] || '') +
+          (undone && act !== '되돌리기' ? ' · 되돌림' : '') + '</div>' +
+          (canUndo ? '<button type="button" class="btn ghost small" data-sched-undo="' + esc(r['기록ID']) + '">되돌리기</button>' : '') + '</div>';
       }).join('');
+      return '<details class="study-item sched-log no-print"><summary>최근 고친 기록 ' + Math.min(rows.length, 10) + '개</summary>' +
+        '<div class="study-inner">' + list + '</div></details>';
+    }
+    function undoSched(logId) {
+      var names = memberNames(), me = '';
+      try { me = localStorage.getItem(EDITOR_KEY) || ''; } catch (e) {}
+      if (!me || names.indexOf(me) < 0) { alertBox('일정 [수정]에서 고친 사람을 한 번 골라 준 뒤 되돌려 주세요'); return; }
+      confirmBox('이 기록을 되돌릴까요? (' + me + ' 이름으로 남아요)', function () {
+        withCode(function (code) { return call('undoSchedule', code, { logId: logId, author: me }); })
+          .then(function (res) { if (res) load(); })
+          .catch(function (e) { alertBox(errText(e)); if (errCode(e) === 'CONFLICT') load(null, true); });
+      }, '되돌리기');
     }
 
     // 예약 서류: 드라이브 비공개 폴더에 있고, 공유받은 구글 계정만 열 수 있다 (링크가 퍼져도 남은 못 엶)
@@ -1162,7 +1358,9 @@
       return '전체';
     }
     var placeDay = todayTripDay();   // 맛집·볼거리 탭 일차 필터
-    var mapDay = placeDay;           // 지도 탭 일차 필터
+    // 지도 탭 일차·동네는 여러 개 고르기 (12/3 수둠): 아무것도 안 고르면 전부. '전체' 버튼 없음
+    var mapDays = placeDay === '전체' ? [] : [placeDay];
+    function inDays(r, list) { return !list.length || list.some(function (d) { return inDay(r, d); }); }
     var schedDay = placeDay === '전체' ? '1' : placeDay;   // 일정 탭: 여행 중엔 오늘, 아니면 1일차
     // 일차 버튼 줄. attr = 버튼에 붙일 data 속성 이름, counts = {일차: 개수} (없으면 숫자 안 붙임)
     // short = true면 날짜 없이 "1일차(목)"만 (지도 탭)
@@ -1869,7 +2067,8 @@
     var PLACE_KINDS = ['맛집', '디저트', '카페', '볼거리', '쇼핑', '술집', '기타'];
 
     var map = null;
-    var mapRegion = '전체';   // 처음 열면 전체
+    var mapRegions = [];   // 지도 동네 (비면 전부)
+    function inRegions(r) { return !mapRegions.length || mapRegions.indexOf(regionOf(r)) >= 0; }
 
     function placesData() { return (DATA && DATA['맛집·볼거리']) || []; }
 
@@ -1950,7 +2149,7 @@
       });
     }
 
-    var ERR_RE = /(NO_TRIP_CODE|BAD_CODE|LOCKED|BAD_INPUT|NOT_FOUND|DUPLICATE|BUSY)/;
+    var ERR_RE = /(NO_TRIP_CODE|BAD_CODE|LOCKED|BAD_INPUT|NOT_FOUND|DUPLICATE|BUSY|CONFLICT)/;
     function errCode(e) {
       var m = String(e && e.message ? e.message : e).match(ERR_RE);
       return m ? m[1] : '';
@@ -2455,10 +2654,13 @@
       // 지도에선 역·공항(교통) 핀이 늘 보이므로 '교통' 버튼은 뺀다 (종류 줄이 한 줄에 들어가게, 11/26 밤)
       var cats = PLACE_FILTERS.filter(function (f) { return f.key === '전체' || (has[f.key] && f.key !== '교통'); });
       if (mapCategory === '교통') mapCategory = '전체';
-      box.innerHTML = dayRow('data-mday', mapDay, null, true) +
-        '<div class="filter-row region">' + REGIONS.map(function (g) {
+      box.innerHTML = '<div class="filter-row day">' + TRIP_DAYS.concat([{ n: '미정' }]).map(function (d) {
+          return '<button type="button" data-mday="' + d.n + '" class="d' + esc(d.n) + (mapDays.indexOf(d.n) >= 0 ? ' on' : '') + '">' +
+            esc(d.n === '미정' ? '미정' : d.n + '일차(' + d.wd + ')') + '</button>';
+        }).join('') + '</div>' +
+        '<div class="filter-row region">' + REGIONS.filter(function (g) { return g !== '전체'; }).map(function (g) {
           return '<button type="button" data-region="' + esc(g) + '" class="' +
-            (g === mapRegion ? 'on' : '') + '">' + esc(g) + '</button>';
+            (mapRegions.indexOf(g) >= 0 ? 'on' : '') + '">' + esc(g) + '</button>';
         }).join('') + '</div>' +
         '<div class="filter-row cat">' + cats.map(function (f) {
           return '<button type="button" data-mcat="' + esc(f.key) + '" class="' +
@@ -2467,8 +2669,8 @@
         (mapCategory !== '전체' ? kwRow('data-mkw', mapKw, mapKwCounts()) : '');
       Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) {
         b.addEventListener('click', function () {
-          if (b.hasAttribute('data-region')) mapRegion = b.getAttribute('data-region');
-          else if (b.hasAttribute('data-mday')) mapDay = b.getAttribute('data-mday');
+          if (b.hasAttribute('data-region')) toggleIn(mapRegions, b.getAttribute('data-region'));
+          else if (b.hasAttribute('data-mday')) toggleIn(mapDays, b.getAttribute('data-mday'));
           else if (b.hasAttribute('data-mkw')) toggleIn(mapKw, b.getAttribute('data-mkw'));
           else { mapCategory = b.getAttribute('data-mcat'); mapKw = []; }
           closePopupNow();
@@ -2483,8 +2685,7 @@
       var c = {};
       placesData().forEach(function (r) {
         if (filterOf(r['종류']) !== mapCategory) return;
-        if (mapRegion !== '전체' && regionOf(r) !== mapRegion) return;
-        if (!inDay(r, mapDay) || !searchHit(r, mapQuery)) return;
+        if (!inRegions(r) || !inDays(r, mapDays) || !searchHit(r, mapQuery)) return;
         kwOf(r).forEach(function (w) { c[w] = (c[w] || 0) + 1; });
       });
       return c;
@@ -2531,14 +2732,13 @@
           if (!tl) { unplaced.push(r['이름'] || '(이름 없음)'); return; }
           addPin(tl, pinElement('transit', false, 1, false, esc(shortName(r['이름'])) + ' · 교통', true),
             placePopup(r, idx), 260);
-          var matches = (mapRegion === '전체' || regionOf(r) === mapRegion) &&
-            (mapCategory === '전체' || mapCategory === '교통') && inDay(r, mapDay);
+          var matches = inRegions(r) && (mapCategory === '전체' || mapCategory === '교통') && inDays(r, mapDays);
           if (matches) { points.push(tl); shown++; }
           return;
         }
-        if (mapRegion !== '전체' && regionOf(r) !== mapRegion) return;
+        if (!inRegions(r)) return;
         if (mapCategory !== '전체' && filterOf(r['종류']) !== mapCategory) return;
-        if (!inDay(r, mapDay)) return;
+        if (!inDays(r, mapDays)) return;
         if (!searchHit(r, mapQuery) || (mapCategory !== '전체' && !kwHit(r, mapKw))) return;
         var ll = coords(r);
         if (!ll) { unplaced.push(r['이름'] || '(이름 없음)'); return; }
@@ -2576,12 +2776,13 @@
       document.getElementById('mapUnplaced').innerHTML = msgs.join('<br>');
 
       lastPoints = points;
-      fitToPoints();
+      if (!mapFitDone) fitToPoints();
       updateLabels();
     }
 
     // 지도 크기를 다시 잰 다음 현재 핀들에 화면을 맞춘다
     var lastPoints = [];
+    var mapFitDone = false;   // 처음 한 번만 핀에 화면을 맞춘다. 그 뒤엔 필터를 바꿔도 지도 위치·확대를 그대로 둔다 (12/3 수둠)
     function fitToPoints() {
       if (!map || document.getElementById('mapPane').hidden) return;
       try {
@@ -2606,8 +2807,10 @@
         map.resize();      // 탭이 보일 때 처음 만들고, 다시 열면 크기만 다시 잰다
         drawPins();
         // 레이아웃이 다 잡힌 뒤(폰 브라우저는 늦게 잡힘) 크기를 다시 재고 화면을 다시 맞춘다
-        setTimeout(fitToPoints, 60);
-        setTimeout(fitToPoints, 400);
+        if (!mapFitDone) {
+          setTimeout(fitToPoints, 60);
+          setTimeout(function () { fitToPoints(); mapFitDone = true; }, 400);
+        }
       });
     }
 
@@ -2913,8 +3116,8 @@
           if (!res) return;
           stopAddMode();
           closeForm();
-          mapRegion = payload.region;   // 새 핀이 보이게
-          mapDay = '전체';               // 새 장소는 일차가 비어 있으니 일차 필터도 푼다
+          if (mapRegions.length && mapRegions.indexOf(payload.region) < 0) mapRegions.push(payload.region);   // 새 핀이 보이게
+          if (mapDays.length && mapDays.indexOf('미정') < 0) mapDays.push('미정');   // 새 장소는 일차가 비어 있다
           placeDay = '전체';
           load(function () { askReviewAfterAdd(res.name); });
         })
@@ -3046,10 +3249,10 @@
         '<div class="form-btns"><button type="button" class="btn" id="dlgOk">확인</button></div>');
       document.getElementById('dlgOk').addEventListener('click', closeDialog);
     }
-    function confirmBox(msg, onYes) {
+    function confirmBox(msg, onYes, yesLabel) {
       openDialog('<div class="line">' + esc(msg) + '</div>' +
         '<div class="form-btns"><button type="button" class="btn ghost" id="dlgNo">취소</button>' +
-        '<button type="button" class="btn danger" id="dlgYes">삭제</button></div>');
+        '<button type="button" class="btn danger" id="dlgYes">' + esc(yesLabel || '삭제') + '</button></div>');
       document.getElementById('dlgNo').addEventListener('click', closeDialog);
       document.getElementById('dlgYes').addEventListener('click', function () { closeDialog(); onYes(); });
     }
@@ -3369,7 +3572,7 @@
     // ===== 버튼 연결 (한 곳에서 처리) =====
     document.addEventListener('click', function (e) {
       var t = e.target && e.target.closest
-        ? e.target.closest('[data-check-task],[data-add-new],[data-sug-new],[data-sug-del],[data-exp-new],[data-exp-edit],[data-exp-del],[data-kw],[data-pkw],[data-pfilter],[data-pregion],[data-pday],[data-sday],[data-detail],[data-review-new],[data-review-edit],[data-review-del],[data-keep-remove],[data-new-remove],[data-close],[data-action]')
+        ? e.target.closest('[data-check-task],[data-add-new],[data-sug-new],[data-sug-del],[data-exp-new],[data-exp-edit],[data-exp-del],[data-kw],[data-pkw],[data-sched-edit],[data-sched-add],[data-sched-undo],[data-pfilter],[data-pregion],[data-pday],[data-sday],[data-detail],[data-review-new],[data-review-edit],[data-review-del],[data-keep-remove],[data-new-remove],[data-close],[data-action]')
         : null;
       if (!t) return;
       if (t.hasAttribute('data-check-task')) {
@@ -3388,6 +3591,11 @@
         window.scrollTo(0, 0);
       }
       else if (t.hasAttribute('data-kw')) openKeyword(t.getAttribute('data-kw'), t.getAttribute('data-kw-to'));
+      else if (t.hasAttribute('data-sched-edit')) {
+        var sr = schedById(t.getAttribute('data-sched-edit'));
+        if (sr) openSchedForm(sr, null);
+      } else if (t.hasAttribute('data-sched-add')) openSchedForm(null, t.getAttribute('data-sched-add'));
+      else if (t.hasAttribute('data-sched-undo')) undoSched(t.getAttribute('data-sched-undo'));
       else if (t.hasAttribute('data-pfilter') || t.hasAttribute('data-pregion') || t.hasAttribute('data-pday') || t.hasAttribute('data-pkw')) {
         if (t.hasAttribute('data-pfilter')) { placeFilter = t.getAttribute('data-pfilter'); placeKw = []; }
         else if (t.hasAttribute('data-pkw')) toggleIn(placeKw, t.getAttribute('data-pkw'));
