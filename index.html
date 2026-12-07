@@ -763,7 +763,7 @@
     var API_URL = 'https://script.google.com/macros/s/AKfycbzWajQT3lwHXMb3Zf_34xMggM7wOViVqoam7F-5N72EZMtcVzxlx29ZDj0xqImCYkZmCA/exec';
     var STANDALONE = !(window.google && window.google.script && window.google.script.run);
     // 앱 버전: build_site.py가 올릴 때 시각으로 바꿔 넣는다. 화면 오른쪽 위 작은 글씨로 보여서 폰이 옛 버전인지 알 수 있다
-    var APP_VERSION = '1204.0003';
+    var APP_VERSION = '1207.2118';
     // 홈 화면 앱은 옛 파일을 오래 붙잡고 있어서(깃허브 10분 캐시), 열 때·돌아올 때 새 버전이 있는지 보고 있으면 다시 연다 (12/2)
     function checkNewVersion() {
       if (!STANDALONE || APP_VERSION.indexOf('__') === 0) return;
@@ -945,6 +945,7 @@
       if (/instagram\.com$/.test(h)) return '인스타그램';
       if (/youtube\.com$|youtu\.be$/.test(h)) return '유튜브';
       if (/brunch\.co\.kr$/.test(h)) return '브런치';
+      if (/^(drive|docs)\.google\./.test(h)) return '드라이브';
       if (/google\./.test(h)) return '구글';
       return h;
     }
